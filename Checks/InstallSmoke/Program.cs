@@ -94,6 +94,12 @@ catch (Exception exception)
     Console.Error.WriteLine("FAILED: " + exception);
     return 2;
 }
+finally
+{
+    // CheckLibraryPrepatch writes the patched VRage.Library.dll here; leave nothing behind.
+    try { Directory.Delete(Path.Combine(Path.GetTempPath(), $"LinuxCompat-LibraryPrepatch-{Environment.ProcessId}"), recursive: true); }
+    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+}
 
 // The floating object spawn time must not overflow at uptimes past the vanilla limit (about
 // 10.7 days on Linux), and the continuation queue clock must follow the real one even though

@@ -13,7 +13,7 @@ namespace ClientPlugin.Preloading;
 /// <c>FileSystemHelpers.NormalizePath</c> (whose URI-based normalisation breaks on Windows
 /// backslashes on Linux), while <c>NativeFileSystem.TryOpenReadSafeHandle</c> opens a raw path
 /// without passing through <c>ToLowerInvariantCached</c>. These three used to be Harmony prefixes,
-/// but just like <see cref="NativeMemoryPrepatch"/> (Vikunja #1073) a runtime Harmony detour on
+/// but just like <see cref="NativeMemoryPrepatch"/> a runtime Harmony detour on
 /// VRage.Library can be lost under tiered JIT recompilation. When that happens on Linux,
 /// <c>ToLowerInvariantCached</c> reverts to lowercasing mixed-case paths such as
 /// <c>Temp/.appDataTemp/SaveGames/Default SE2 Online World</c>, breaking content validation and
@@ -171,14 +171,38 @@ public static class LinuxPathCase
     public static string NormalizeSlashes(string path) =>
         string.IsNullOrEmpty(path) ? path : path.Replace('\\', Path.DirectorySeparatorChar);
 
+    // Resolved paths, so the engine's many calls for the same file do not walk the directory tree again. Only paths that
+    // matched something on disk are kept; a path that does not exist yet (a new save) is looked up again next time.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> Resolved = new(StringComparer.Ordinal);
+    private const int MaxResolved = 4096;
+
     public static string Resolve(string path)
     {
         if (string.IsNullOrEmpty(path))
             return path;
+        if (Resolved.TryGetValue(path, out string? cached))
+            return cached;
+        string result = ResolveOnDisk(path, out bool found);
+        if (found)
+        {
+            // shortcut: clears the whole cache when full, a real LRU if a session ever touches more than 4096 paths.
+            if (Resolved.Count >= MaxResolved) Resolved.Clear();
+            Resolved[path] = result;
+        }
+        return result;
+    }
+
+    private static string ResolveOnDisk(string path, out bool found)
+    {
+        found = false;
+        bool missing = false;
 
         string normalized = path.Replace('\\', Path.DirectorySeparatorChar);
         if (File.Exists(normalized) || Directory.Exists(normalized))
+        {
+            found = true;
             return normalized;
+        }
 
         string basePath = Environment.CurrentDirectory;
         bool rooted = Path.IsPathRooted(normalized);
@@ -214,12 +238,14 @@ public static class LinuxPathCase
             string? match = exact ?? (ambiguous ? null : insensitive);
             if (match == null)
             {
+                missing = true;
                 for (; i < segments.Length; i++)
                     current = Path.Combine(current, segments[i]);
                 break;
             }
             current = match;
         }
+        found = !missing;
         return rooted ? current : Path.GetRelativePath(basePath, current);
     }
 }
