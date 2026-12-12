@@ -87,3 +87,8 @@ PULSAR_LIBRARIES=/path/to/Pulsar/Libraries/Modern \
 
 `COMPlus_ReadyToRun=0` is required. Without it the types in the rewritten `VRage.Steam`
 assembly do not resolve and the prepatch check fails.
+
+The check requests FSR with the bundled FidelityFX loader. Run it again with
+`--without-fsr` after the Game2 path to simulate an unloadable library. Both runs
+check that the renderer's FSR and temporal upscaling flags agree with the effective
+mode and that the player's stored settings stay intact.

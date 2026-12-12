@@ -25,6 +25,7 @@
 
 using System.Diagnostics;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using ClientPlugin.Preloading;
 using HarmonyLib;
 
@@ -33,18 +34,18 @@ using HarmonyLib;
 // validates every IL anchor. Run with the Game2 directory as the first argument (defaults
 // to the standard Steam location) and SE2_NATIVE_DIR pointing at the native libraries.
 
+const string withoutFsrOption = "--without-fsr";
 string game2 =
-    args.Length > 0
-        ? args[0]
-        : Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-            ".steam",
-            "debian-installation",
-            "steamapps",
-            "common",
-            "SpaceEngineers2",
-            "Game2"
-        );
+    args.FirstOrDefault(arg => arg != withoutFsrOption)
+    ?? Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+        ".steam",
+        "debian-installation",
+        "steamapps",
+        "common",
+        "SpaceEngineers2",
+        "Game2"
+    );
 if (!Directory.Exists(game2))
 {
     Console.Error.WriteLine($"Game2 directory not found: {game2}");
@@ -86,6 +87,7 @@ try
         );
     CheckNoPathCaseHarmonyPatches(library);
     CheckTimestampPatches();
+    CheckUpsampling(expectFsr: !args.Contains(withoutFsrOption));
     Console.WriteLine($"OK: {patchedMethods} LinuxCompat methods patched against {game2}");
     return 0;
 }
@@ -97,8 +99,53 @@ catch (Exception exception)
 finally
 {
     // CheckLibraryPrepatch writes the patched VRage.Library.dll here; leave nothing behind.
-    try { Directory.Delete(Path.Combine(Path.GetTempPath(), $"LinuxCompat-LibraryPrepatch-{Environment.ProcessId}"), recursive: true); }
+    try
+    {
+        Directory.Delete(
+            Path.Combine(
+                Path.GetTempPath(),
+                $"LinuxCompat-LibraryPrepatch-{Environment.ProcessId}"
+            ),
+            recursive: true
+        );
+    }
     catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+}
+
+static void CheckUpsampling(bool expectFsr)
+{
+    if (!expectFsr)
+        Environment.SetEnvironmentVariable("SE2_FIDELITYFX_LIBRARY", "/dev/null");
+
+    Type manager = Type.GetType(
+        "Keen.VRage.Render12.Core.Systems.SettingsManager, VRage.Render12",
+        true
+    )!;
+    // The constructor needs a GPU device. The getters only read settings structs.
+    object instance = RuntimeHelpers.GetUninitializedObject(manager);
+    FieldInfo drs = AccessTools.Field(manager, "_drs");
+    FieldInfo preferFsr4 = AccessTools.Field(drs.FieldType, "PreferFSR4");
+    FieldInfo mode = AccessTools.Field(drs.FieldType, "AAMode");
+    object settings = drs.GetValue(instance)!;
+    preferFsr4.SetValue(settings, true);
+    mode.SetValue(settings, Enum.Parse(mode.FieldType, "FSR"));
+    drs.SetValue(instance, settings);
+
+    object result = AccessTools.PropertyGetter(manager, "DRS").Invoke(instance, null)!;
+    string expected = expectFsr ? "FSR" : "FXAA";
+    if ((bool)preferFsr4.GetValue(result)! || mode.GetValue(result)!.ToString() != expected)
+        throw new InvalidOperationException($"Expected {expected} with PreferFSR4 disabled.");
+    if (!settings.Equals(drs.GetValue(instance)))
+        throw new InvalidOperationException("The upsampling patch changed the stored settings.");
+    foreach (
+        string flag in new[] { "IsFSREnabledAndAllowed", "IsTemporalUpscalingEnabledAndAllowed" }
+    )
+    {
+        bool enabled = (bool)AccessTools.PropertyGetter(manager, flag).Invoke(instance, null)!;
+        if (enabled != expectFsr)
+            throw new InvalidOperationException($"{flag} disagrees with {expected}.");
+    }
+    Console.WriteLine($"OK: {expected} with matching render flags and unchanged stored settings");
 }
 
 // The floating object spawn time must not overflow at uptimes past the vanilla limit (about

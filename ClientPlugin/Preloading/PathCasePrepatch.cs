@@ -173,7 +173,10 @@ public static class LinuxPathCase
 
     // Resolved paths, so the engine's many calls for the same file do not walk the directory tree again. Only paths that
     // matched something on disk are kept; a path that does not exist yet (a new save) is looked up again next time.
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> Resolved = new(StringComparer.Ordinal);
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<
+        string,
+        string
+    > Resolved = new(StringComparer.Ordinal);
     private const int MaxResolved = 4096;
 
     public static string Resolve(string path)
@@ -186,7 +189,8 @@ public static class LinuxPathCase
         if (found)
         {
             // shortcut: clears the whole cache when full, a real LRU if a session ever touches more than 4096 paths.
-            if (Resolved.Count >= MaxResolved) Resolved.Clear();
+            if (Resolved.Count >= MaxResolved)
+                Resolved.Clear();
             Resolved[path] = result;
         }
         return result;
