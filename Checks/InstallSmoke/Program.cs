@@ -97,7 +97,16 @@ catch (Exception exception)
 finally
 {
     // CheckLibraryPrepatch writes the patched VRage.Library.dll here; leave nothing behind.
-    try { Directory.Delete(Path.Combine(Path.GetTempPath(), $"LinuxCompat-LibraryPrepatch-{Environment.ProcessId}"), recursive: true); }
+    try
+    {
+        Directory.Delete(
+            Path.Combine(
+                Path.GetTempPath(),
+                $"LinuxCompat-LibraryPrepatch-{Environment.ProcessId}"
+            ),
+            recursive: true
+        );
+    }
     catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
 }
 
