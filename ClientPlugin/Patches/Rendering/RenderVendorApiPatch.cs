@@ -1,13 +1,16 @@
+using ClientPlugin.Platform;
 using HarmonyLib;
 using Keen.VRage.Render12.Utils;
 
 namespace ClientPlugin.Patches.Rendering;
 
+// NvApi runs on the NVML-backed libNvApiWrapper.so when NvidiaDlss enabled it, and stays off
+// otherwise.
 [HarmonyPatch(typeof(NvApi), nameof(NvApi.Initialize))]
 [HarmonyPatchCategory("Finish")]
 internal static class NvApiInitializePatch
 {
-    static bool Prefix() => false;
+    static bool Prefix() => NvidiaDlss.Enabled;
 }
 
 [HarmonyPatch(typeof(NvApi), nameof(NvApi.IsInitialized))]
@@ -16,6 +19,8 @@ internal static class NvApiIsInitializedPatch
 {
     static bool Prefix(ref bool __result)
     {
+        if (NvidiaDlss.Enabled)
+            return true;
         __result = false;
         return false;
     }

@@ -5,7 +5,9 @@ through [Pulsar](https://github.com/SpaceGT/Pulsar)'s Modern executable. Harmony
 Cecil preloader apply the patches at run time; the plugin ships no recompiled game assemblies.
 
 Linux wrappers and translation layers stand in for the native Windows libraries, among them
-DXVK, vkd3d-proton, SDL3, FMOD and AMD FidelityFX (the FSR 3.1 upscaler, built for Linux).
+DXVK, vkd3d-proton, SDL3, FMOD and AMD FidelityFX (the FSR 3.1 upscaler, built for Linux). On
+NVIDIA GPUs, DLSS runs through NVIDIA's Vulkan NGX
+([setup](Docs/Installation.md#nvidia-dlss)).
 
 You need Steam's copy of Space Engineers 2, Pulsar, the .NET 10 runtime and a Vulkan-capable
 driver.
