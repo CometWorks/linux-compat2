@@ -92,3 +92,7 @@ The check requests FSR with the bundled FidelityFX loader. Run it again with
 `--without-fsr` after the Game2 path to simulate an unloadable library. Both runs
 check that the renderer's FSR and temporal upscaling flags agree with the effective
 mode and that the player's stored settings stay intact.
+
+It also checks that NvApi is on exactly when DLSS is enabled, answering from
+`libNvApiWrapper.so` on a machine with the NVIDIA driver. Run it with `SE2_DLSS=0` to check
+the disabled path there.
