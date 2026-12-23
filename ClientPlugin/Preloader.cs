@@ -1,6 +1,8 @@
 // ReSharper disable CheckNamespace
 
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Runtime.Loader;
 using ClientPlugin;
 using ClientPlugin.Platform;
 using ClientPlugin.Preloading;
@@ -21,7 +23,9 @@ public static class Preloader
 
     // ReSharper disable once UnusedMember.Global
     public static IEnumerable<string> TargetDLLs =>
-        ReadyToRunDisabled() ? ["VRage.Library.dll", "VRage.Steam.dll"] : ReadyToRun.Dlls;
+        ReadyToRunDisabled()
+            ? ["VRage.Library.dll", "VRage.Steam.dll"]
+            : ReadyToRun.Dlls.Except(LoadedRuntimeDlls());
 
     // ReSharper disable once UnusedMember.Global
     public static void Patch(AssemblyDefinition asmDef)
@@ -47,6 +51,19 @@ public static class Preloader
         LinuxNativeLibraryResolver.Install();
         new Harmony("LinuxCompat").PatchCategory("Finish");
         Console.WriteLine("[LinuxCompat] Installed all Linux compatibility patches.");
+    }
+
+    // On .NET 11, argument parsing loads DependencyInjection.Abstractions before preloading.
+    // Requesting the game's copy at that point aborts startup.
+    private static IEnumerable<string> LoadedRuntimeDlls()
+    {
+        string runtime = RuntimeEnvironment.GetRuntimeDirectory();
+        foreach (var assembly in AssemblyLoadContext.Default.Assemblies)
+            if (
+                !assembly.IsDynamic
+                && assembly.Location.StartsWith(runtime, StringComparison.Ordinal)
+            )
+                yield return Path.GetFileName(assembly.Location);
     }
 
     private static bool ReadyToRunDisabled() =>

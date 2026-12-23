@@ -31,3 +31,30 @@ that one, and `offscreen` needs neither.
 
 A missing audio backend is not fatal: the game starts with a warning and stays silent. Without
 FidelityFX there is no FSR upscaling.
+
+## NVIDIA DLSS
+
+`se2-native-wrappers.tar.gz` carries `libNvApiWrapper.so` and `libNvNgxWrapper.so`, the Linux
+counterparts of the game's `NvApiWrapper.dll` and `NvNgxWrapper.dll`. They run DLSS Super
+Resolution through NVIDIA's Vulkan NGX on the device vkd3d-proton creates. They need the
+proprietary NVIDIA driver's `libnvidia-ml.so.1` and `libnvidia-ngx.so.1`, which the
+distributions' NVIDIA driver packages install, and an RTX GPU.
+
+The DLSS runtime itself, `libnvidia-ngx-dlss.so.<version>`, is NVIDIA's binary and is not part
+of any archive here. Download the build matching the NGX SDK the wrappers were built with and put
+it next to `libNvNgxWrapper.so`, or in a directory named by
+[`SE2_DLSS_PATH`](Running.md#environment-variables):
+
+```bash
+curl -fL -o libnvidia-ngx-dlss.so.310.9.16 \
+  https://raw.githubusercontent.com/NVIDIA/DLSS/9981c6350dc58c0ce21f024fd65e31e851c31689/lib/Linux_x86_64/rel/libnvidia-ngx-dlss.so.310.9.16
+echo '30982c937afed85c96b8d313323de9a650a2eec6de1bb0f714b21750f4ce98f6  libnvidia-ngx-dlss.so.310.9.16' | sha256sum -c
+```
+
+Its use is governed by the NVIDIA RTX SDKs License, shipped as `NVIDIA-RTX-SDK-LICENSE.txt` in
+the native wrapper archive.
+
+DLSS degrades rather than failing. On a GPU without an NVIDIA driver, or with
+[`SE2_DLSS=0`](Running.md#environment-variables), NvApi stays off and DLSS is not offered. When
+NGX cannot start or the runtime is missing, the game logs `DLSS: NGX ...` and turns DLSS off for
+the session.

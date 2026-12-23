@@ -42,6 +42,8 @@ internal static class LinuxNativeLibraryResolver
             );
         }
 
+        NvidiaDlss.Install();
+
         string core = GetPath("SE2_D3D12CORE_LIBRARY", NativePath("libvkd3d-proton-d3d12core.so"));
         Load(core);
         PrependDxcResolver();
@@ -92,7 +94,8 @@ internal static class LinuxNativeLibraryResolver
     private static nint Resolve(Assembly assembly, string libraryName)
     {
         string? path = MapNativeLibrary(libraryName);
-        if (path == null)
+        // Unresolved, the game's DLSS probe gets the DllNotFoundException it handles.
+        if (path == null || !NvidiaDlss.Enabled && NvidiaDlss.IsWrapper(libraryName))
             return 0;
         return Wrappers.Contains(libraryName, StringComparer.OrdinalIgnoreCase)
             ? LoadWrapper(path, libraryName)
@@ -149,6 +152,14 @@ internal static class LinuxNativeLibraryResolver
                 "SE2_FIDELITYFX_LIBRARY",
                 NativePath("libamd_fidelityfx_loader_dx12.so")
             ),
+            "nvapiwrapper" or "nvapiwrapper.dll" => GetPath(
+                "SE2_NVAPI_LIBRARY",
+                NativePath("libNvApiWrapper.so")
+            ),
+            "nvngxwrapper" or "nvngxwrapper.dll" => GetPath(
+                "SE2_NGX_LIBRARY",
+                NativePath("libNvNgxWrapper.so")
+            ),
             _ => null,
         };
 
@@ -158,15 +169,21 @@ internal static class LinuxNativeLibraryResolver
     /// so a missing or broken one can be handled instead of killing the caller.
     /// The loaded handle is kept, so a later resolve reuses it.
     /// </summary>
-    internal static bool CanLoad(string libraryName)
+    internal static bool CanLoad(string libraryName) => TryLoad(libraryName, out _);
+
+    /// <summary>
+    /// <see cref="CanLoad"/> that also returns the library handle.
+    /// </summary>
+    internal static bool TryLoad(string libraryName, out nint handle)
     {
+        handle = 0;
         if (MapNativeLibrary(libraryName) is not { } path)
             return false;
         lock (Sync)
         {
-            if (Handles.ContainsKey(path))
+            if (Handles.TryGetValue(path, out handle))
                 return true;
-            if (!File.Exists(path) || !NativeLibrary.TryLoad(path, out nint handle))
+            if (!File.Exists(path) || !NativeLibrary.TryLoad(path, out handle))
                 return false;
 
             Handles[path] = handle;
@@ -331,7 +348,7 @@ internal static class LinuxNativeLibraryResolver
         Environment.GetEnvironmentVariable(variable) is { } value
         && (value == "1" || bool.TryParse(value, out bool enabled) && enabled);
 
-    private static void SetEnvironmentVariable(string name, string value)
+    internal static void SetEnvironmentVariable(string name, string value)
     {
         Environment.SetEnvironmentVariable(name, value);
         if (setenv(name, value, overwrite: 1) != 0)

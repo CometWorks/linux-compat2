@@ -22,6 +22,9 @@ otherwise, a variable counts as on when it is set to `1` or `true`.
 | `SE2_DISABLE_FORCED_REDOWNLOAD` | Stops the forced mod re-download, see below. Off by default. |
 | `SE2_CPU_RENDERING` | Software rendering through llvmpipe: selects the lavapipe Vulkan driver, points DXVK and vkd3d at it, caps the feature level at 12.0, limits llvmpipe to at most four threads, skips the per-adapter probe device, and raises the UI resource wait from eight seconds to two minutes. |
 | `SE2_MAX_FPS` | Frame-rate cap. Accepts an integer from 1 to 240; anything else is ignored. |
+| `SE2_DLSS` | On by default. `0` or `false` keeps NvApi off and DXVK's NVIDIA-as-AMD vendor id, so DLSS is not offered. See [NVIDIA DLSS](Installation.md#nvidia-dlss). |
+| `SE2_DLSS_PATH` | Colon-separated directories `libNvNgxWrapper.so` searches for the DLSS runtime before its own directory. |
+| `SE2_NGX_LOG` | `1` echoes NVIDIA NGX's log to stderr, `verbose` raises its detail. NGX always writes its log files under `~/.cache/SpaceEngineers2/NGX`. |
 | `SE2_NATIVE_DIR` | Directory searched for the bundled native libraries before the plugin's own directory. |
 | `SE2_INPUT_TEST` | Logs `SE2_INPUT COMPLETE` once an Escape press and release, mouse motion, and a left-click press and release have all been seen. For confirming input in an automated run. |
 | `SE2_PLUGIN_DISABLE_METHOD_VERIFICATION` | Any value other than `0` skips the transpiler IL verification in `ClientPlugin/Tools/TranspilerHelpers.cs`. |
@@ -30,7 +33,7 @@ otherwise, a variable counts as on when it is set to `1` or `true`.
 
 To swap out a single bundled native library, point `SE2_<NAME>_LIBRARY` at an absolute path.
 `<NAME>` is one of `SDL3`, `PHYSICS`, `VOXELS`, `SLUG`, `DXGI`, `D3D12`, `D3D12CORE`,
-`DXCOMPILER`, `STEAM_API`, `KYTHERA`, `FMOD`, `FMOD_STUDIO`, or `FIDELITYFX`. The plugin also
+`DXCOMPILER`, `STEAM_API`, `KYTHERA`, `FMOD`, `FMOD_STUDIO`, `FIDELITYFX`, `NVAPI`, or `NGX`. The plugin also
 sets `DXVK_WSI_DRIVER=SDL3` for itself.
 
 ## Loading a world with many workshop mods

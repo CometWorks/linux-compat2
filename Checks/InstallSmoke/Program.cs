@@ -92,6 +92,7 @@ try
     CheckExitLabel(game2);
     CheckExitLabelLoadedBeforeFinish(loadedTexts);
     CheckOsName();
+    CheckNvApi();
     Console.WriteLine($"OK: {patchedMethods} LinuxCompat methods patched against {game2}");
     return 0;
 }
@@ -351,6 +352,27 @@ static object StringIdOf(object package, string key) =>
             [typeof(string)]
         )
         .Invoke(null, [key])!;
+
+
+// NvApi answers from libNvApiWrapper.so through the resolver when NvidiaDlss enabled it, and
+// reports itself uninitialized otherwise (no NVIDIA driver, missing wrappers or SE2_DLSS=0).
+static void CheckNvApi()
+{
+    Type nvApi = Type.GetType("Keen.VRage.Render12.Utils.NvApi, VRage.Render12", true)!;
+    Type dlss = typeof(Preloader).Assembly.GetType("ClientPlugin.Platform.NvidiaDlss", true)!;
+    bool enabled = (bool)AccessTools.PropertyGetter(dlss, "Enabled").Invoke(null, null)!;
+    // NvApi.Initialize only logs through the game's log, which does not exist here.
+    AccessTools.Field(nvApi, "_isInitializeCalled").SetValue(null, true);
+    bool initialized = (bool)AccessTools.Method(nvApi, "IsInitialized").Invoke(null, null)!;
+    if (initialized != enabled)
+        throw new InvalidOperationException(
+            $"NvApi.IsInitialized is {initialized} while DLSS is {(enabled ? "enabled" : "disabled")}."
+        );
+    string status = enabled
+        ? (string)AccessTools.Method(nvApi, "GetNvApiStatusString").Invoke(null, null)!
+        : "off";
+    Console.WriteLine($"OK: NvApi {status}, DLSS {(enabled ? "enabled" : "disabled")}");
+}
 
 // The floating object spawn time must not overflow at uptimes past the vanilla limit (about
 // 10.7 days on Linux), and the continuation queue clock must follow the real one even though
