@@ -21,6 +21,14 @@ internal static class LocalizationPackageExitLabelPatch
 
     private const int MaxNameLength = 24;
 
+    // Inside Steam's container or Flatpak, /etc describes the container and /run/host the host.
+    private static readonly string[] OsReleaseFiles =
+    [
+        "/run/host/os-release",
+        "/run/host/etc/os-release",
+        "/etc/os-release",
+    ];
+
     private static string osName;
 
     // The texts may have loaded before the patch is applied, so rewrite whatever the text
@@ -47,7 +55,7 @@ internal static class LocalizationPackageExitLabelPatch
                 || text.Text?.Contains("Windows", StringComparison.Ordinal) != true
             )
                 continue;
-            osName ??= ReadOsName("/etc/os-release");
+            osName ??= ReadOsName(OsReleaseFiles);
             text.Text = text.Text.Replace("Windows", osName, StringComparison.Ordinal);
             target[id] = text;
             Log.Default?.WriteLine($"[LinuxCompat] {id}: \"{text.Text}\"");
@@ -55,24 +63,30 @@ internal static class LocalizationPackageExitLabelPatch
     }
 
     // Some PRETTY_NAMEs carry the release and edition, too long for a button.
-    private static string ReadOsName(string path)
+    private static string ReadOsName(string[] paths)
     {
-        string pretty = null,
-            name = null;
-        try
+        foreach (var path in paths)
         {
-            foreach (var line in File.ReadLines(path))
+            string pretty = null,
+                name = null;
+            try
             {
-                if (line.StartsWith("PRETTY_NAME=", StringComparison.Ordinal))
-                    pretty = line[12..].Trim('"', '\'', ' ');
-                else if (line.StartsWith("NAME=", StringComparison.Ordinal))
-                    name = line[5..].Trim('"', '\'', ' ');
+                foreach (var line in File.ReadLines(path))
+                {
+                    if (line.StartsWith("PRETTY_NAME=", StringComparison.Ordinal))
+                        pretty = line[12..].Trim('"', '\'', ' ');
+                    else if (line.StartsWith("NAME=", StringComparison.Ordinal))
+                        name = line[5..].Trim('"', '\'', ' ');
+                }
             }
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
 
-        return !string.IsNullOrEmpty(pretty) && pretty.Length <= MaxNameLength ? pretty
-            : !string.IsNullOrEmpty(name) ? name
-            : "Linux";
+            if (!string.IsNullOrEmpty(pretty) && pretty.Length <= MaxNameLength)
+                return pretty;
+            if (!string.IsNullOrEmpty(name))
+                return name;
+        }
+
+        return "Linux";
     }
 }

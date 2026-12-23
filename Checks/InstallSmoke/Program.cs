@@ -287,40 +287,49 @@ static void CheckOsName()
         ),
         "ReadOsName"
     );
-    string file = Path.GetTempFileName();
+    const string sandbox =
+        "NAME=\"Freedesktop SDK\"\nPRETTY_NAME=\"Freedesktop SDK 24.08 (Flatpak runtime)\"\n";
+    const string steam = "NAME=\"Steam Runtime\"\nPRETTY_NAME=\"Steam Runtime 2 (soldier)\"\n";
+    DirectoryInfo folder = Directory.CreateTempSubdirectory();
+    string host = Path.Combine(folder.FullName, "host");
+    string etc = Path.Combine(folder.FullName, "etc");
     try
     {
         foreach (
-            var (body, expected) in new[]
+            var (hostBody, etcBody, expected) in new[]
             {
-                ("NAME=\"CachyOS Linux\"\nPRETTY_NAME=\"CachyOS\"\n", "CachyOS"),
+                (null, "NAME=\"CachyOS Linux\"\nPRETTY_NAME=\"CachyOS\"\n", "CachyOS"),
                 (
+                    null,
                     "NAME=\"Fedora Linux\"\nPRETTY_NAME=\"Fedora Linux 41 (Workstation Edition)\"\n",
                     "Fedora Linux"
                 ),
-                ("NAME=\"Arch Linux\"\n", "Arch Linux"),
-                ("", "Linux"),
-                (null, "Linux"),
+                ("NAME=\"Nobara Linux\"\nPRETTY_NAME=\"Nobara\"\n", sandbox, "Nobara"),
+                ("NAME=\"CachyOS Linux\"\nPRETTY_NAME=\"CachyOS\"\n", steam, "CachyOS"),
+                (null, "NAME=\"Arch Linux\"\n", "Arch Linux"),
+                ("", "NAME=\"Arch Linux\"\n", "Arch Linux"),
+                (null, "", "Linux"),
+                (null, null, "Linux"),
             }
         )
         {
-            if (body == null)
+            foreach (var (file, body) in new[] { (host, hostBody), (etc, etcBody) })
+            {
                 File.Delete(file);
-            else
-                File.WriteAllText(file, body);
-            string name = (string)read.Invoke(null, [file])!;
+                if (body != null)
+                    File.WriteAllText(file, body);
+            }
+            string name = (string)read.Invoke(null, [new[] { host, etc }])!;
             if (name != expected)
                 throw new InvalidOperationException(
                     $"ReadOsName gave {name}, expected {expected}."
                 );
-            Console.WriteLine(
-                $"OK: os-release {(body == null ? "missing" : $"{body.Length} bytes")} names \"{name}\""
-            );
+            Console.WriteLine($"OK: os-release names \"{name}\"");
         }
     }
     finally
     {
-        File.Delete(file);
+        folder.Delete(true);
     }
 }
 
