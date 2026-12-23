@@ -79,15 +79,19 @@ try
     Assembly library = CheckLibraryPrepatch(game2);
     CheckSteamPrepatch(game2);
     Preloader.Initialize();
+    object loadedTexts = LoadTextsBeforeFinish();
     Preloader.Finish();
     int patchedMethods = Harmony.GetAllPatchedMethods().Count();
-    if (patchedMethods != 82)
+    if (patchedMethods != 83)
         throw new InvalidOperationException(
-            $"Expected 82 patched methods, found {patchedMethods}."
+            $"Expected 83 patched methods, found {patchedMethods}."
         );
     CheckNoPathCaseHarmonyPatches(library);
     CheckTimestampPatches();
     CheckUpsampling(expectFsr: !args.Contains(withoutFsrOption));
+    CheckExitLabel(game2);
+    CheckExitLabelLoadedBeforeFinish(loadedTexts);
+    CheckOsName();
     CheckNvApi();
     Console.WriteLine($"OK: {patchedMethods} LinuxCompat methods patched against {game2}");
     return 0;
@@ -148,6 +152,216 @@ static void CheckUpsampling(bool expectFsr)
     }
     Console.WriteLine($"OK: {expected} with matching render flags and unchanged stored settings");
 }
+
+// The quit button and its dialog title must name the OS instead of Windows in every culture
+// whose text has the word, while other texts stay unchanged. The game's JSON reader needs a
+// running session, so the shipped files are read here and handed to the installed postfix.
+static void CheckExitLabel(string game2)
+{
+    Type package = Type.GetType(
+        "Keen.VRage.Library.Localization.LocalizationPackage, VRage.Library",
+        true
+    )!;
+    Type contentText = package.Assembly.GetType(
+        "Keen.VRage.Library.Localization.ContentText",
+        true
+    )!;
+    Type stringId = package.Assembly.GetType("Keen.VRage.Library.Utils.StringId", true)!;
+    MethodInfo getId = AccessTools.Method(stringId, "Get", [typeof(string)]);
+    FieldInfo text = AccessTools.Field(contentText, "Text");
+    MethodInfo postfix =
+        Harmony
+            .GetPatchInfo(AccessTools.Method(package, "LoadTextsToTarget"))
+            ?.Postfixes.SingleOrDefault(patch =>
+                patch.PatchMethod.DeclaringType!.Name == "LocalizationPackageExitLabelPatch"
+            )
+            ?.PatchMethod
+        ?? throw new InvalidOperationException("LoadTextsToTarget has no exit label postfix.");
+
+    string texts = Path.Combine(
+        game2,
+        "..",
+        "GameData",
+        "Vanilla",
+        "Content",
+        "MainMenuData",
+        "Texts"
+    );
+    foreach (string culture in Directory.GetDirectories(texts).Order())
+    {
+        var target = (System.Collections.IDictionary)
+            Activator.CreateInstance(typeof(Dictionary<,>).MakeGenericType(stringId, contentText))!;
+        foreach (string file in Directory.GetFiles(culture, "*.loc-texts"))
+        {
+            var entries = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(
+                File.ReadAllText(file)
+            )!;
+            foreach (var (key, value) in entries)
+            {
+                object entry = Activator.CreateInstance(contentText)!;
+                text.SetValue(entry, value);
+                target[getId.Invoke(null, [key])!] = entry;
+            }
+            postfix.Invoke(null, [target]);
+        }
+        string name = Path.GetFileName(culture);
+        foreach (string key in new[] { "MenuQuit", "ExitToWindowsDialogTitle", "MenuNewGame" })
+        {
+            object id = getId.Invoke(null, [key])!;
+            if (!target.Contains(id))
+                continue;
+            string value = (string)text.GetValue(target[id])!;
+            if (value.Contains("Windows", StringComparison.Ordinal))
+                throw new InvalidOperationException($"{name} {key} still names Windows: {value}");
+            Console.WriteLine($"OK: {name} {key} = \"{value}\"");
+        }
+    }
+}
+
+// The game may load its texts before the Finish patches are applied. Give the text manager a
+// package that already holds the quit texts, as the game would, before Preloader.Finish.
+static object LoadTextsBeforeFinish()
+{
+    Type package = Type.GetType(
+        "Keen.VRage.Library.Localization.LocalizationPackage, VRage.Library",
+        true
+    )!;
+    Type textManager = package.Assembly.GetType(
+        "Keen.VRage.Library.Localization.TextManager",
+        true
+    )!;
+    object loaded = Activator.CreateInstance(package)!;
+    SetText(loaded, "_baseLanguageStrings", "MenuQuit", "Exit to Windows");
+    SetText(loaded, "_baseLanguageStrings", "ExitToWindowsDialogTitle", "Exit to Windows");
+    SetText(loaded, "_localizedStrings", "MenuQuit", "Beenden zu Windows");
+    // The constructor needs the game's metadata context. Init only stores the package.
+    object manager = RuntimeHelpers.GetUninitializedObject(textManager);
+    AccessTools.Method(textManager, "Init").Invoke(manager, [loaded]);
+    Type token = package
+        .Assembly.GetType("Keen.VRage.Library.Utils.SingletonManager+OwnerToken`1", true)!
+        .MakeGenericType(textManager);
+    Activator.CreateInstance(token, manager);
+    return loaded;
+}
+
+static void CheckExitLabelLoadedBeforeFinish(object loaded)
+{
+    MethodInfo prepare = AccessTools.Method(
+        typeof(Preloader).Assembly.GetType(
+            "ClientPlugin.Patches.UIDisplay.LocalizationPackageExitLabelPatch",
+            true
+        ),
+        "Prepare"
+    );
+    var entries = new[]
+    {
+        ("_baseLanguageStrings", "MenuQuit", "Exit to "),
+        ("_baseLanguageStrings", "ExitToWindowsDialogTitle", "Exit to "),
+        ("_localizedStrings", "MenuQuit", "Beenden zu "),
+    };
+    string[] renamed = entries.Select(entry => GetText(loaded, entry.Item1, entry.Item2)).ToArray();
+    // A second rewrite, as from a later Prepare call, must leave the names alone.
+    prepare.Invoke(null, null);
+    for (int i = 0; i < entries.Length; i++)
+    {
+        var (field, key, prefix) = entries[i];
+        string value = renamed[i];
+        if (
+            value.Contains("Windows", StringComparison.Ordinal)
+            || !value.StartsWith(prefix, StringComparison.Ordinal)
+            || value.Length == prefix.Length
+            || GetText(loaded, field, key) != value
+        )
+            throw new InvalidOperationException($"Loaded before Finish: {field} {key} = {value}");
+        Console.WriteLine($"OK: loaded before Finish: {field} {key} = \"{value}\"");
+    }
+}
+
+// PRETTY_NAME unless it is too long for a button, then NAME, then "Linux".
+static void CheckOsName()
+{
+    MethodInfo read = AccessTools.Method(
+        typeof(Preloader).Assembly.GetType(
+            "ClientPlugin.Patches.UIDisplay.LocalizationPackageExitLabelPatch",
+            true
+        ),
+        "ReadOsName"
+    );
+    const string sandbox =
+        "NAME=\"Freedesktop SDK\"\nPRETTY_NAME=\"Freedesktop SDK 24.08 (Flatpak runtime)\"\n";
+    const string steam = "NAME=\"Steam Runtime\"\nPRETTY_NAME=\"Steam Runtime 2 (soldier)\"\n";
+    DirectoryInfo folder = Directory.CreateTempSubdirectory();
+    string host = Path.Combine(folder.FullName, "host");
+    string etc = Path.Combine(folder.FullName, "etc");
+    try
+    {
+        foreach (
+            var (hostBody, etcBody, expected) in new[]
+            {
+                (null, "NAME=\"CachyOS Linux\"\nPRETTY_NAME=\"CachyOS\"\n", "CachyOS"),
+                (
+                    null,
+                    "NAME=\"Fedora Linux\"\nPRETTY_NAME=\"Fedora Linux 41 (Workstation Edition)\"\n",
+                    "Fedora Linux"
+                ),
+                ("NAME=\"Nobara Linux\"\nPRETTY_NAME=\"Nobara\"\n", sandbox, "Nobara"),
+                ("NAME=\"CachyOS Linux\"\nPRETTY_NAME=\"CachyOS\"\n", steam, "CachyOS"),
+                (null, "NAME=\"Arch Linux\"\n", "Arch Linux"),
+                ("", "NAME=\"Arch Linux\"\n", "Arch Linux"),
+                (null, "", "Linux"),
+                (null, null, "Linux"),
+            }
+        )
+        {
+            foreach (var (file, body) in new[] { (host, hostBody), (etc, etcBody) })
+            {
+                File.Delete(file);
+                if (body != null)
+                    File.WriteAllText(file, body);
+            }
+            string name = (string)read.Invoke(null, [new[] { host, etc }])!;
+            if (name != expected)
+                throw new InvalidOperationException(
+                    $"ReadOsName gave {name}, expected {expected}."
+                );
+            Console.WriteLine($"OK: os-release names \"{name}\"");
+        }
+    }
+    finally
+    {
+        folder.Delete(true);
+    }
+}
+
+static void SetText(object package, string field, string key, string value)
+{
+    var target = (System.Collections.IDictionary)
+        AccessTools.Field(package.GetType(), field).GetValue(package)!;
+    Type contentText = package
+        .GetType()
+        .Assembly.GetType("Keen.VRage.Library.Localization.ContentText", true)!;
+    object entry = Activator.CreateInstance(contentText)!;
+    AccessTools.Field(contentText, "Text").SetValue(entry, value);
+    target[StringIdOf(package, key)] = entry;
+}
+
+static string GetText(object package, string field, string key)
+{
+    var target = (System.Collections.IDictionary)
+        AccessTools.Field(package.GetType(), field).GetValue(package)!;
+    object entry = target[StringIdOf(package, key)]!;
+    return (string)AccessTools.Field(entry.GetType(), "Text").GetValue(entry)!;
+}
+
+static object StringIdOf(object package, string key) =>
+    AccessTools
+        .Method(
+            package.GetType().Assembly.GetType("Keen.VRage.Library.Utils.StringId", true),
+            "Get",
+            [typeof(string)]
+        )
+        .Invoke(null, [key])!;
+
 
 // NvApi answers from libNvApiWrapper.so through the resolver when NvidiaDlss enabled it, and
 // reports itself uninitialized otherwise (no NVIDIA driver, missing wrappers or SE2_DLSS=0).
