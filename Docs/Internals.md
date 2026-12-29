@@ -19,9 +19,9 @@ Pulsar's plugin compiler picks up `VRage.Library.Generator` transitively, and th
 duplicates several `VRage.Library` types. Code touching any of those conflicting types has to go
 through reflection.
 
-Harmony 2.4.2 cannot patch methods containing exception filters, and MonoMod cannot rewrite open
-generic definitions. The affected renderer patches target callers or constructed generic
-methods instead.
+Some renderer patches target callers because Harmony 2.4.2 could not handle exception filters
+in the original methods. Others target constructed generic methods because MonoMod cannot
+rewrite open generic definitions.
 
 Pulsar's build cache sits under `~/.config/Pulsar/Modern/DevFolder/linux-compat-*`. Delete the
 matching cache directory to force a source rebuild and a fresh asset deployment. Compile errors
