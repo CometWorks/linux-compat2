@@ -20,27 +20,24 @@ unless `Pulsar` is set in that file (for example to `$(HOME)/.config/Pulsar`) or
 `-p:Pulsar=...`. A deployed copy shows up as a separate local plugin and can shadow the
 published one when the development source is disabled.
 
-Register the repository as a Pulsar development source in
-`~/.config/Pulsar/Modern/Sources/sources.xml`:
+Register the repository under `LocalPluginSources` in Pulsar 2.5's
+`~/.config/Pulsar/Modern/sources.xml`:
 
 ```xml
 <LocalPlugin>
   <Name>linux-compat</Name>
-  <Folder>/path/to/linux-compat2</Folder>
+  <Folder>/work/se/se2/linux-compat2</Folder>
   <File>ClientPlugin/ClientPlugin.xml</File>
   <Enabled>true</Enabled>
 </LocalPlugin>
 ```
 
-Enable it in `~/.config/Pulsar/Modern/Profiles/Current.xml`:
+Save an older profile through Pulsar 2.5 before editing it. With Pulsar closed, add
+the following entry to `<Plugins>` in `~/.config/Pulsar/Modern/Profiles/Current.xml`
+unless that ID is already enabled. Development folders build in Debug by default.
 
 ```xml
-<DevFolder>
-  <LocalFolderConfig>
-    <Id>linux-compat</Id>
-    <DebugBuild>true</DebugBuild>
-  </LocalFolderConfig>
-</DevFolder>
+<Plugin Id="linux-compat" />
 ```
 
 Build the solution with:
