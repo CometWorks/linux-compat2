@@ -40,5 +40,5 @@ land in `~/.config/Pulsar/Modern/info.log`, game logs in `~/.config/SpaceEnginee
 - `ClientPlugin/ReadyToRun.cs`: shipped ReadyToRun assembly list
 - `ClientPlugin/Plugin.cs`: the `IPlugin` Pulsar loads. All the compatibility work happens in
   the preloader, so this type only announces the plugin
-- `ClientPlugin/ClientPlugin.xml`: Pulsar and PluginHub metadata, including native assets
+- `ClientPlugin/ClientPlugin.xml`: Pulsar and Pulsar Hub metadata, including native assets
 - `Checks/InstallSmoke/`: patch installation and Cecil rewrite smoke check
