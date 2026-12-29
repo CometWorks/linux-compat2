@@ -23,9 +23,10 @@ Harmony 2.4.2 cannot patch methods containing exception filters, and MonoMod can
 generic definitions. The affected renderer patches target callers or constructed generic
 methods instead.
 
-Pulsar's build cache sits under `~/.config/Pulsar/Modern/DevFolder/linux-compat-*`. Delete the
-matching cache directory to force a source rebuild and a fresh asset deployment. Compile errors
-land in `~/.config/Pulsar/Modern/info.log`, game logs in `~/.config/SpaceEngineers2/Temp/Logs/`.
+Pulsar 2.5 stores compiled plugins under `~/.config/Pulsar/Modern/Plugins/<hash>/`.
+The hash comes from the plugin ID. Pulsar checks the development folder's source files
+on launch and rebuilds when they change. Compile errors appear in
+`~/.config/Pulsar/Modern/info.log`. Game logs are in `~/.config/SpaceEngineers2/Temp/Logs/`.
 
 ## Repository layout
 
